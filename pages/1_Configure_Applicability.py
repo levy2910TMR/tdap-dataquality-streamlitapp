@@ -138,6 +138,7 @@ def reset_test_parameters():
     clear_widget_keys(
         [
             "applicability_code",
+            "transit_date_column",
             "frequency",
             "run_day_of_month",
             "run_month_of_year",
@@ -154,6 +155,7 @@ def reset_applicability_configuration():
         [
             "selected_test",
             "applicability_code",
+            "transit_date_column",
             "frequency",
             "run_day_of_month",
             "run_month_of_year",
@@ -955,6 +957,29 @@ try:
                         key="applicability_code",
                     )
 
+                    date_column_metadata = filter_columns_by_data_type(
+                        source_column_metadata,
+                        DATE_DATA_TYPES | TIMESTAMP_DATA_TYPES,
+                    )
+                    date_column_names = get_column_names(
+                        date_column_metadata
+                    )
+
+                    transit_date_column = st.selectbox(
+                        "Transit Date Column (Optional)",
+                        options=[None, *date_column_names],
+                        format_func=lambda value: (
+                            "None - run against the whole asset"
+                            if value is None
+                            else value
+                        ),
+                        key="transit_date_column",
+                        help=(
+                            "Select the column used to scope this test by transit date. "
+                            "Leave blank if the test should run against the whole asset."
+                        ),
+                    )
+
                     frequency = st.selectbox(
                         "Frequency",
                         ["DAILY", "MONTHLY", "YEARLY"],
@@ -1006,6 +1031,7 @@ try:
                         "asset_id": asset_id,
                         "test_id": test_id,
                         "parameters": parameters,
+                        "transit_date_column": transit_date_column,
                         "frequency": frequency,
                         "run_day_of_month": run_day_of_month,
                         "run_month_of_year": run_month_of_year,
@@ -1121,6 +1147,7 @@ try:
                                             ASSET_ID,
                                             TEST_ID,
                                             PARAMETERS,
+                                            TRANSIT_DATE_COLUMN,
                                             FREQUENCY,
                                             RUN_DAY_OF_MONTH,
                                             RUN_MONTH_OF_YEAR,
@@ -1133,6 +1160,7 @@ try:
                                             %s,
                                             %s,
                                             PARSE_JSON(%s),
+                                            %s,
                                             %s,
                                             %s,
                                             %s,
@@ -1151,6 +1179,7 @@ try:
                                                     "parameters"
                                                 ]
                                             ),
+                                            reviewed["transit_date_column"],
                                             reviewed["frequency"],
                                             reviewed[
                                                 "run_day_of_month"

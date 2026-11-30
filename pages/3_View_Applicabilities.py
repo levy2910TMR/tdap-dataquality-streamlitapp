@@ -30,7 +30,8 @@ def load_applicabilities():
                 A.RUN_DAY_OF_MONTH,
                 A.RUN_MONTH_OF_YEAR,
                 A.PASS_LOWER_BOUND,
-                A.PASS_UPPER_BOUND
+                A.PASS_UPPER_BOUND,
+                A.TRANSIT_DATE_COLUMN
             FROM DP_DEV_MTD.DATA_QUALITY.DQ_APPLICABILITY A
             LEFT JOIN DP_DEV_MTD.DATA_QUALITY.DQ_TEST T
                 ON A.TEST_ID = T.TEST_ID
