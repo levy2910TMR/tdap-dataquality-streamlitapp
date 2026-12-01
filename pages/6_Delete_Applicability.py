@@ -1,10 +1,14 @@
 import pandas as pd
 import streamlit as st
 
+from applicability_ui import applicability_header
 from connection import get_connection
 
 
-st.title("Delete Applicability")
+applicability_header(
+    "Delete Applicability",
+    "Remove an existing data quality configuration.",
+)
 st.warning(
     "Deletion is permanent. Confirm the selected applicability carefully."
 )
@@ -69,8 +73,11 @@ try:
                 "OBJECT_NAME",
             )
         )
-        st.write(f"**Test:** {record['TEST_CODE'] or 'Unknown'}")
-        st.write(f"**Asset:** {asset_name}")
+        detail_columns = st.columns(2)
+        detail_columns[0].caption("TEST")
+        detail_columns[0].write(record["TEST_CODE"] or "Unknown")
+        detail_columns[1].caption("ASSET")
+        detail_columns[1].write(asset_name)
 
         confirmation = st.text_input(
             "Type DELETE to confirm",

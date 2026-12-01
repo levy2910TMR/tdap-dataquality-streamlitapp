@@ -4,6 +4,7 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
+from applicability_ui import applicability_header
 from connection import get_connection
 from parameter_controls import (
     DATE_DATA_TYPES,
@@ -16,7 +17,10 @@ from parameter_controls import (
 )
 
 
-st.title("Edit Applicability")
+applicability_header(
+    "Edit Applicability",
+    "Update the rule, schedule, and thresholds for an existing configuration.",
+)
 
 
 def load_editor_data():

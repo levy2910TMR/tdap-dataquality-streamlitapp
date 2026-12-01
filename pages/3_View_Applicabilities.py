@@ -1,10 +1,14 @@
 import pandas as pd
 import streamlit as st
 
+from applicability_ui import applicability_header
 from connection import get_connection
 
 
-st.title("Data Quality Applicabilities")
+applicability_header(
+    "Applicabilities",
+    "Explore the data quality rules configured for your assets.",
+)
 
 
 def load_applicabilities():
@@ -72,19 +76,21 @@ def filter_applicabilities(df, search):
     return df.loc[matches]
 
 
-if st.button("Refresh Applicabilities"):
-    st.rerun()
+search_column, refresh_column = st.columns([5, 1], vertical_alignment="bottom")
+with search_column:
+    search = st.text_input(
+        "Search applicabilities",
+        placeholder="Test, applicability, asset or object name",
+    )
+with refresh_column:
+    if st.button("Refresh", use_container_width=True):
+        st.rerun()
 
 try:
     applicabilities = load_applicabilities()
     applicabilities.columns = [
         column.upper() for column in applicabilities.columns
     ]
-
-    search = st.text_input(
-        "Search by test or asset",
-        placeholder="Test name or code, asset code or object name",
-    )
 
     if applicabilities.empty:
         st.info("No applicability configurations are available.")
@@ -94,6 +100,6 @@ try:
         if filtered.empty:
             st.info("No applicability configurations match your search.")
         else:
-            st.dataframe(filtered, hide_index=True)
+            st.dataframe(filtered, hide_index=True, use_container_width=True)
 except Exception as error:
     st.error(f"Failed to load applicability configurations: {error}")

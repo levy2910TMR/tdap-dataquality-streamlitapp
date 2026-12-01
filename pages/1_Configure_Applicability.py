@@ -4,6 +4,7 @@ from datetime import date, datetime
 
 import streamlit as st
 
+from applicability_ui import applicability_header
 from connection import get_connection
 from parameter_controls import (
     render_parameter_form as shared_render_parameter_form,
@@ -14,11 +15,9 @@ from parameter_controls import (
 # PAGE
 # =========================================================
 
-st.title("Configure Data Quality Test")
-
-st.write(
-    "Select an asset, choose a test, configure its parameters, "
-    "and define how the test should run."
+applicability_header(
+    "Configure Applicability",
+    "Set up a data quality rule for an asset.",
 )
 
 st.caption(
