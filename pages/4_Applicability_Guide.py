@@ -1,5 +1,7 @@
 import streamlit as st
 
+from applicability_ui import applicability_header
+
 
 TEST_GUIDE = {
     "NOT_NULL": {
@@ -136,10 +138,9 @@ TEST_GUIDE = {
 }
 
 
-st.title("Applicability Guide")
-st.write(
-    "An applicability connects one data asset to one test and records "
-    "the parameters and execution settings for that combination."
+applicability_header(
+    "Applicability Guide",
+    "A reference for data quality tests, parameters, and scheduling.",
 )
 
 st.subheader("Create an applicability")
