@@ -6,6 +6,10 @@ import streamlit as st
 
 from connection import get_connection
 from parameter_controls import (
+    DATE_DATA_TYPES,
+    TIMESTAMP_DATA_TYPES,
+    filter_columns_by_data_type,
+    get_column_names,
     get_object_columns,
     parse_parameter_definition,
     render_parameter_form,
@@ -26,6 +30,7 @@ def load_editor_data():
                 A.ASSET_ID,
                 A.TEST_ID,
                 TO_JSON(A.PARAMETERS) AS PARAMETERS_JSON,
+                A.TRANSIT_DATE_COLUMN,
                 A.FREQUENCY,
                 A.RUN_DAY_OF_MONTH,
                 A.RUN_MONTH_OF_YEAR,
@@ -213,6 +218,44 @@ try:
                 for error in rendering_errors:
                     st.warning(error)
 
+                date_column_names = get_column_names(
+                    filter_columns_by_data_type(
+                        source_column_metadata,
+                        DATE_DATA_TYPES | TIMESTAMP_DATA_TYPES,
+                    )
+                )
+                saved_transit_column = record["TRANSIT_DATE_COLUMN"]
+                if pd.isna(saved_transit_column) or asset_id != original_asset_id:
+                    saved_transit_column = None
+                transit_options = [None, *date_column_names]
+                if (
+                    saved_transit_column is not None
+                    and saved_transit_column not in date_column_names
+                ):
+                    transit_options.append(saved_transit_column)
+                transit_date_column = st.selectbox(
+                    "Transit Date Column (Optional)",
+                    options=transit_options,
+                    index=transit_options.index(saved_transit_column),
+                    format_func=lambda value: (
+                        "None - run against the whole asset"
+                        if value is None else value
+                    ),
+                    key=f"edit_transit_date_column_{widget_suffix}_{asset_id}",
+                    help=(
+                        "Select the column used to scope this test by transit date. "
+                        "Leave blank if the test should run against the whole asset."
+                    ),
+                )
+                if (
+                    transit_date_column is not None
+                    and transit_date_column not in date_column_names
+                ):
+                    st.warning(
+                        "The saved transit date column is not an available "
+                        "date or timestamp column. Select another column or None."
+                    )
+
                 frequencies = ["DAILY", "MONTHLY", "YEARLY"]
                 current_frequency = record["FREQUENCY"]
                 if current_frequency not in frequencies:
@@ -318,6 +361,14 @@ try:
                                 "Resolve parameter configuration issues "
                                 "before saving."
                             )
+                        if (
+                            transit_date_column is not None
+                            and transit_date_column not in date_column_names
+                        ):
+                            raise ValueError(
+                                "Select an available date or timestamp column "
+                                "for the transit date, or choose None."
+                            )
                         normalized_code = code.strip().upper()
                         if not normalized_code:
                             raise ValueError(
@@ -368,6 +419,7 @@ try:
                                     ASSET_ID = %s,
                                     TEST_ID = %s,
                                     PARAMETERS = PARSE_JSON(%s),
+                                    TRANSIT_DATE_COLUMN = %s,
                                     FREQUENCY = %s,
                                     RUN_DAY_OF_MONTH = %s,
                                     RUN_MONTH_OF_YEAR = %s,
@@ -383,6 +435,7 @@ try:
                                     asset_id,
                                     test_id,
                                     json.dumps(parsed_parameters),
+                                    transit_date_column,
                                     frequency,
                                     run_day_of_month,
                                     run_month_of_year,
