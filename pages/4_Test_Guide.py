@@ -1,6 +1,6 @@
 import streamlit as st
 
-from applicability_ui import applicability_header
+from test_ui import test_header
 
 
 TEST_GUIDE = {
@@ -138,32 +138,32 @@ TEST_GUIDE = {
 }
 
 
-applicability_header(
-    "Applicability Guide",
+test_header(
+    "Test Guide",
     "A reference for data quality tests, parameters, and scheduling.",
 )
 
-st.subheader("Create an applicability")
+st.subheader("Create a test")
 st.markdown(
     """
-1. Open **Configure Applicability** and select an active database, schema, and table or object.
+1. Open **Configure Test** and select an active database, schema, and table or object.
 2. Select an active data quality test. The form displays the parameters required by that test.
 3. Enter the parameters. For reference-asset tests, select the reference asset before its columns.
-4. Enter a unique applicability code, execution mode, scheduling details if needed, and pass bounds.
-5. Select **Review Configuration**, correct any validation errors, then select **Create Applicability**.
-6. Open **View Applicabilities** to search for the saved configuration by test or asset.
+4. Enter a unique test code, execution mode, scheduling details if needed, and pass bounds.
+5. Select **Review Configuration**, correct any validation errors, then select **Create Test**.
+6. Open **View Tests** to search for the saved test by code, rule, or asset.
     """
 )
 
-with st.expander("Applicability fields", expanded=True):
+with st.expander("Test fields", expanded=True):
     st.markdown(
         """
-- **Applicability code:** A unique identifier. The form suggests one from the asset and test; it converts it to uppercase and replaces non-alphanumeric characters with underscores.
+- **Test code:** A unique identifier suggested from the asset, rule, and selected columns. It converts the value to uppercase and replaces non-alphanumeric characters with underscores.
 - **Asset and test:** Select the asset to check and the test to apply. The app supplies their IDs when saving.
 - **Parameters:** The values requested for the chosen test. They are saved as JSON; you do not need to type JSON in the form.
 - **Execution mode:** Choose `MANUAL` or `AUTO`. For `AUTO`, select daily, weekly, or monthly frequency; weekly and monthly schedules require a day.
 - **Pass lower and upper bounds:** Set the acceptable bounds for the test's result. The lower bound cannot exceed the upper bound. For tests that count failures, `0` and `0` express an expectation of no failures.
-- **Status:** A newly created applicability is saved as `ACTIVE`.
+- **Status:** A newly created test is saved as `ACTIVE`.
         """
     )
     st.caption(

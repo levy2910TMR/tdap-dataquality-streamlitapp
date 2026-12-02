@@ -181,7 +181,8 @@ def render_status_banner(outcome):
         "PASS": (
             "dq-status-pass",
             "PASS",
-            "The data quality rule completed and met the configured expectation.",
+            "The data quality rule completed and met the configured "
+            "expectation.",
         ),
         "FAIL": (
             "dq-status-fail",
@@ -302,108 +303,114 @@ def load_reconciliation(start_date, end_date):
         return pd.read_sql(
             """
             SELECT
-                E.EXECUTION_ID AS EXECUTION_RECORD_ID,
+                J.JOB_ID AS EXECUTION_RECORD_ID,
                 R.RESULT_ID,
-                COALESCE(E.REQUEST_ID, R.REQUEST_ID) AS REQUEST_ID,
-                COALESCE(E.EXECUTION_ID, R.EXECUTION_ID) AS EXECUTION_ID,
+                COALESCE(J.REQUEST_ID, R.REQUEST_ID) AS REQUEST_ID,
+                COALESCE(J.JOB_ID, R.JOB_ID) AS EXECUTION_ID,
 
                 COALESCE(
-                    E.APPLICABILITY_ID,
-                    R.APPLICABILITY_ID
-                ) AS APPLICABILITY_ID,
+                    J.TEST_ID,
+                    R.TEST_ID
+                ) AS CONFIGURED_TEST_ID,
 
-                A.APPLICABILITY_CODE,
+                T.TEST_CODE AS CONFIGURED_TEST_CODE,
 
-                COALESCE(E.TEST_ID, R.TEST_ID) AS TEST_ID,
+                COALESCE(J.TEST_ID, R.TEST_ID) AS TEST_ID,
 
-                T.TEST_CODE,
-                T.TEST_NAME,
+                P.TEMPLATE_CODE AS TEST_CODE,
+                P.TEMPLATE_NAME AS TEST_NAME,
 
-                COALESCE(E.ASSET_ID, R.ASSET_ID) AS ASSET_ID,
+                COALESCE(J.ASSET_ID, R.ASSET_ID) AS ASSET_ID,
 
                 S.ASSET_CODE,
                 S.DATABASE_NAME,
                 S.SCHEMA_NAME,
                 S.OBJECT_NAME,
 
-                E.PARAMETERS AS EXECUTION_PARAMETERS,
+                J.PARAMETERS AS EXECUTION_PARAMETERS,
 
                 R.METRIC_VALUE,
 
                 COALESCE(
                     R.PASS_LOWER_BOUND,
-                    E.PASS_LOWER_BOUND
+                    J.PASS_LOWER_BOUND
                 ) AS PASS_LOWER_BOUND,
 
                 COALESCE(
                     R.PASS_UPPER_BOUND,
-                    E.PASS_UPPER_BOUND
+                    J.PASS_UPPER_BOUND
                 ) AS PASS_UPPER_BOUND,
 
-                E.STATUS AS EXECUTION_STATUS,
+                J.STATUS AS EXECUTION_STATUS,
                 R.DQ_OUTCOME AS RESULT_OUTCOME,
 
-                E.ERROR_MESSAGE AS EXECUTION_ERROR,
+                J.ERROR_MESSAGE AS EXECUTION_ERROR,
                 R.ERROR_MESSAGE AS RESULT_ERROR,
 
-                E.GENERATED_SQL,
+                J.GENERATED_SQL,
 
-                E.START_TS AS EXECUTION_START_TS,
-                E.END_TS AS EXECUTION_END_TS,
-                E.CREATED_TS AS EXECUTION_CREATED_TS,
+                COALESCE(J.START_TS, Q.START_TS) AS EXECUTION_START_TS,
+                COALESCE(J.END_TS, Q.END_TS) AS EXECUTION_END_TS,
+                COALESCE(J.CREATED_TS, Q.REQUEST_TS) AS EXECUTION_CREATED_TS,
 
                 R.START_TS AS RESULT_START_TS,
                 R.END_TS AS RESULT_END_TS,
                 R.CREATED_TS AS RESULT_CREATED_TS
 
-            FROM DP_DEV_MTD.DATA_QUALITY.DQ_EXECUTION E
+            FROM DP_DEV_MTD.DATA_QUALITY.DQ_JOB J
 
             FULL OUTER JOIN DP_DEV_MTD.DATA_QUALITY.DQ_RESULT R
-                ON E.EXECUTION_ID = R.EXECUTION_ID
+                ON J.JOB_ID = R.JOB_ID
 
-            LEFT JOIN DP_DEV_MTD.DATA_QUALITY.DQ_APPLICABILITY A
-                ON COALESCE(
-                    E.APPLICABILITY_ID,
-                    R.APPLICABILITY_ID
-                ) = A.APPLICABILITY_ID
+            LEFT JOIN DP_DEV_MTD.DATA_QUALITY.DQ_REQUEST Q
+                ON COALESCE(J.REQUEST_ID, R.REQUEST_ID) = Q.REQUEST_ID
 
             LEFT JOIN DP_DEV_MTD.DATA_QUALITY.DQ_TEST T
                 ON COALESCE(
-                    E.TEST_ID,
+                    J.TEST_ID,
                     R.TEST_ID
                 ) = T.TEST_ID
 
+            LEFT JOIN DP_DEV_MTD.DATA_QUALITY.DQ_TEMPLATE P
+                ON T.TEMPLATE_ID = P.TEMPLATE_ID
+
             LEFT JOIN DP_DEV_MTD.DATA_QUALITY.DQ_ASSET S
                 ON COALESCE(
-                    E.ASSET_ID,
+                    J.ASSET_ID,
                     R.ASSET_ID
                 ) = S.ASSET_ID
 
             WHERE COALESCE(
-                    E.START_TS,
-                    E.CREATED_TS,
+                    J.START_TS,
+                    Q.START_TS,
+                    J.CREATED_TS,
+                    Q.REQUEST_TS,
                     R.START_TS,
                     R.CREATED_TS
                   ) >= %s
 
               AND COALESCE(
-                    E.START_TS,
-                    E.CREATED_TS,
+                    J.START_TS,
+                    Q.START_TS,
+                    J.CREATED_TS,
+                    Q.REQUEST_TS,
                     R.START_TS,
                     R.CREATED_TS
                   ) < %s
 
             ORDER BY
                 COALESCE(
-                    E.START_TS,
-                    E.CREATED_TS,
+                    J.START_TS,
+                    Q.START_TS,
+                    J.CREATED_TS,
+                    Q.REQUEST_TS,
                     R.START_TS,
                     R.CREATED_TS
                 ) DESC,
 
                 COALESCE(
-                    E.EXECUTION_ID,
-                    R.EXECUTION_ID
+                    J.JOB_ID,
+                    R.JOB_ID
                 ) DESC,
 
                 R.RESULT_ID DESC
@@ -539,7 +546,7 @@ try:
         results["ASSET"] = (
             results[
                 [
-                              "SCHEMA_NAME",
+                    "SCHEMA_NAME",
                     "OBJECT_NAME",
                 ]
             ]
@@ -958,7 +965,7 @@ try:
 
             else:
                 latest_only = st.checkbox(
-                    "Show latest result per applicability",
+                    "Show latest result per test",
                     value=False,
                     key="results_latest_only",
                 )
@@ -972,7 +979,7 @@ try:
                             na_position="last",
                         )
                         .drop_duplicates(
-                            "APPLICABILITY_ID",
+                            "CONFIGURED_TEST_ID",
                             keep="first",
                         )
                     )
@@ -1035,8 +1042,7 @@ try:
                         search = st.text_input(
                             "Search",
                             placeholder=(
-                                "Applicability, execution, "
-                                "test or asset"
+                                "Test, execution or asset"
                             ),
                             key="results_search",
                         )
@@ -1066,7 +1072,7 @@ try:
                     searchable = (
                         filtered_results[
                             [
-                                "APPLICABILITY_CODE",
+                                "CONFIGURED_TEST_CODE",
                                 "EXECUTION_ID",
                                 "TEST_CODE",
                                 "TEST_NAME",
@@ -1262,16 +1268,16 @@ try:
                             .iloc[0]
                         )
 
-                        applicability_label = safe_display_value(
+                        configured_test_code = safe_display_value(
                             execution_result[
-                                "APPLICABILITY_CODE"
+                                "CONFIGURED_TEST_CODE"
                             ],
-                            "No applicability",
+                            "No test",
                         )
 
                         execution_labels[execution_id] = (
                             f"Execution {int(execution_id)} · "
-                            f"{applicability_label} · "
+                            f"{configured_test_code} · "
                             f"{execution_result['OUTCOME']}"
                         )
 
@@ -1393,22 +1399,28 @@ try:
                     )
 
                     context_columns[2].write(
-                        "**Applicability**"
+                        "**Configured Test Code**"
                     )
                     context_columns[2].code(
                         safe_display_value(
                             selected_detail[
-                                "APPLICABILITY_CODE"
+                                "CONFIGURED_TEST_CODE"
                             ]
                         ),
                         language=None,
                     )
 
                     metadata_columns = st.columns(3)
+                    execution_id_label = safe_display_value(
+                        selected_detail["EXECUTION_ID"]
+                    )
+                    execution_status_label = safe_display_value(
+                        selected_detail["EXECUTION_STATUS"]
+                    )
 
                     metadata_columns[0].write(
                         "**Execution ID:** "
-                        f"{safe_display_value(selected_detail['EXECUTION_ID'])}"
+                        f"{execution_id_label}"
                     )
 
                     metadata_columns[1].write(
@@ -1418,7 +1430,7 @@ try:
 
                     metadata_columns[2].write(
                         "**Execution status:** "
-                        f"{safe_display_value(selected_detail['EXECUTION_STATUS'])}"
+                        f"{execution_status_label}"
                     )
 
                     execution_parameters = (
@@ -1641,31 +1653,31 @@ try:
                     )
 
                     table_results[
-                        "APPLICABILITY_LABEL"
+                        "CONFIGURED_TEST_LABEL"
                     ] = table_results.apply(
                         lambda row: (
-                            f"{row['APPLICABILITY_CODE']} "
-                            f"(ID {row['APPLICABILITY_ID']})"
+                            f"{row['CONFIGURED_TEST_CODE']} "
+                            f"(ID {row['CONFIGURED_TEST_ID']})"
                             if (
                                 pd.notna(
-                                    row["APPLICABILITY_ID"]
+                                    row["CONFIGURED_TEST_ID"]
                                 )
                                 and pd.notna(
                                     row[
-                                        "APPLICABILITY_CODE"
+                                        "CONFIGURED_TEST_CODE"
                                     ]
                                 )
                                 and str(
                                     row[
-                                        "APPLICABILITY_CODE"
+                                        "CONFIGURED_TEST_CODE"
                                     ]
                                 ).strip()
                             )
                             else (
-                                f"Applicability "
-                                f"{row['APPLICABILITY_ID']}"
+                                f"Test "
+                                f"{row['CONFIGURED_TEST_ID']}"
                                 if pd.notna(
-                                    row["APPLICABILITY_ID"]
+                                    row["CONFIGURED_TEST_ID"]
                                 )
                                 else (
                                     f"Unlinked result "
@@ -1716,13 +1728,13 @@ try:
                                     title="Metric value",
                                 ),
                                 color=alt.Color(
-                                    "APPLICABILITY_LABEL:N",
-                                    title="Applicability",
+                                    "CONFIGURED_TEST_LABEL:N",
+                                    title="Test",
                                 ),
                                 tooltip=[
                                     alt.Tooltip(
-                                        "APPLICABILITY_LABEL:N",
-                                        title="Applicability",
+                                        "CONFIGURED_TEST_LABEL:N",
+                                        title="Test",
                                     ),
                                     alt.Tooltip(
                                         "RESULT_TS:T",
@@ -1879,8 +1891,7 @@ try:
                 coverage_search = st.text_input(
                     "Search",
                     placeholder=(
-                        "Execution, applicability, "
-                        "test or asset"
+                        "Execution, test or asset"
                     ),
                     key="coverage_search",
                 )
@@ -1899,7 +1910,7 @@ try:
                         [
                             "EXECUTION_ID",
                             "RESULT_ID",
-                            "APPLICABILITY_CODE",
+                            "CONFIGURED_TEST_CODE",
                             "TEST_CODE",
                             "ASSET_CODE",
                             "ASSET",
@@ -1936,8 +1947,8 @@ try:
                         "COVERAGE_STATUS": "COVERAGE STATUS",
                         "EXECUTION_STATUS": "EXECUTION STATUS",
                         "OUTCOME": "RESULT OUTCOME",
-                        "APPLICABILITY_CODE": "APPLICABILITY",
-                        "TEST_CODE": "TEST",
+                        "CONFIGURED_TEST_CODE": "TEST CODE",
+                        "TEST_CODE": "RULE TEMPLATE",
                         "START_TS": "STARTED",
                         "EXECUTION_ERROR": "EXECUTION ERROR",
                         "RESULT_ERROR": "RESULT ERROR",
@@ -1954,8 +1965,8 @@ try:
                             "EXECUTION ID",
                             "RESULT ID",
                             "REQUEST ID",
-                            "APPLICABILITY",
-                            "TEST",
+                            "TEST CODE",
+                            "RULE TEMPLATE",
                             "ASSET",
                             "EXECUTION ERROR",
                             "RESULT ERROR",

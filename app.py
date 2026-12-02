@@ -12,8 +12,7 @@ st.set_page_config(
 def home():
     st.title("Data Quality Platform")
     st.markdown(
-        "Use the menu to manage tests, configure applicability, "
-        "run tests, and view results."
+        "Use the menu to configure tests, run them, and view results."
     )
 
 
@@ -40,15 +39,15 @@ test_pages = available_pages([
 if test_pages:
     navigation["Test Management"] = test_pages
 
-applicability_pages = available_pages([
-    ("pages/1_Configure_Applicability.py", "Configure Applicability"),
-    ("pages/3_View_Applicabilities.py", "View Applicability"),
-    ("pages/5_Edit_Applicability.py", "Edit Applicability"),
-    ("pages/6_Delete_Applicability.py", "Delete Applicability"),
-    ("pages/4_Applicability_Guide.py", "Applicability Guide"),
+test_configuration_pages = available_pages([
+    ("pages/1_Configure_Test.py", "Configure Test"),
+    ("pages/3_View_Tests.py", "View Tests"),
+    ("pages/5_Edit_Test.py", "Edit Test"),
+    ("pages/6_Delete_Test.py", "Delete Test"),
+    ("pages/4_Test_Guide.py", "Test Guide"),
 ])
-if applicability_pages:
-    navigation["Applicability"] = applicability_pages
+if test_configuration_pages:
+    navigation["Test Configuration"] = test_configuration_pages
 
 execution_pages = available_pages([
     ("pages/4_Run_Tests.py", "Run Tests"),
