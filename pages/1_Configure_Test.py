@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 import streamlit as st
 
-from applicability_ui import applicability_header
+from test_ui import test_header
 from connection import get_connection
 from parameter_controls import (
     render_parameter_form as shared_render_parameter_form,
@@ -15,8 +15,8 @@ from parameter_controls import (
 # PAGE
 # =========================================================
 
-applicability_header(
-    "Configure Applicability",
+test_header(
+    "Configure Test",
     "Set up a data quality rule for an asset.",
 )
 
@@ -136,32 +136,34 @@ def reset_test_parameters():
 
     clear_widget_keys(
         [
-            "applicability_code",
+            "test_code",
+            "suggested_test_code",
             "transit_date_column",
             "frequency",
             "run_day_of_month",
             "run_month_of_year",
             "pass_lower_bound",
             "pass_upper_bound",
-            "pending_applicability",
-            "applicability_saved",
+            "pending_test",
+            "test_saved",
         ]
     )
 
 
-def reset_applicability_configuration():
+def reset_test_configuration():
     clear_widget_keys(
         [
             "selected_test",
-            "applicability_code",
+            "test_code",
+            "suggested_test_code",
             "transit_date_column",
             "frequency",
             "run_day_of_month",
             "run_month_of_year",
             "pass_lower_bound",
             "pass_upper_bound",
-            "pending_applicability",
-            "applicability_saved",
+            "pending_test",
+            "test_saved",
         ]
     )
 
@@ -176,7 +178,7 @@ def reset_after_database_change():
         ]
     )
 
-    reset_applicability_configuration()
+    reset_test_configuration()
 
 
 def reset_after_schema_change():
@@ -186,11 +188,11 @@ def reset_after_schema_change():
         ]
     )
 
-    reset_applicability_configuration()
+    reset_test_configuration()
 
 
 def reset_after_object_change():
-    reset_applicability_configuration()
+    reset_test_configuration()
 
 
 # =========================================================
@@ -207,16 +209,34 @@ def make_safe_code(value):
     return safe_value.strip("_")
 
 
-def generate_applicability_code(
+def generate_test_code(
     asset_code,
     object_name,
     test_code,
+    parameters,
 ):
     asset_part = asset_code or object_name
+    code_parts = [asset_part, test_code]
+    column_values = []
+
+    if isinstance(parameters, dict):
+        for name, value in sorted(parameters.items()):
+            if "COLUMN" not in str(name).upper():
+                continue
+            if isinstance(value, str):
+                value = [value]
+            if isinstance(value, (list, tuple)):
+                column_values.extend(
+                    item.strip()
+                    for item in value
+                    if isinstance(item, str) and item.strip()
+                )
+
+    code_parts.extend(dict.fromkeys(column_values))
 
     return make_safe_code(
-        f"{asset_part}_{test_code}"
-    )
+        "_".join(code_parts)
+    )[:150]
 
 
 def create_parameter_widget_key(
@@ -636,18 +656,18 @@ def parse_default_date(default_value):
 # DATABASE VALIDATION
 # =========================================================
 
-def applicability_code_exists(
+def test_code_exists(
     cursor,
-    applicability_code,
+    test_code,
 ):
     cursor.execute(
         """
         SELECT COUNT(*)
-        FROM DP_DEV_MTD.DATA_QUALITY.DQ_APPLICABILITY
-        WHERE UPPER(APPLICABILITY_CODE) = UPPER(%s)
+        FROM DP_DEV_MTD.DATA_QUALITY.DQ_TEST
+        WHERE UPPER(TEST_CODE) = UPPER(%s)
         """,
         (
-            applicability_code,
+            test_code,
         ),
     )
 
@@ -798,14 +818,14 @@ try:
         cursor.execute(
             """
             SELECT
-                TEST_ID,
-                TEST_CODE,
-                TEST_NAME,
-                TEST_DESCRIPTION,
+                TEMPLATE_ID,
+                TEMPLATE_CODE,
+                TEMPLATE_NAME,
+                TEMPLATE_DESCRIPTION,
                 PARAMETER_DEFINITION
-            FROM DP_DEV_MTD.DATA_QUALITY.DQ_TEST
+            FROM DP_DEV_MTD.DATA_QUALITY.DQ_TEMPLATE
             WHERE STATUS = 'ACTIVE'
-            ORDER BY TEST_CODE
+            ORDER BY TEMPLATE_CODE
             """
         )
 
@@ -813,7 +833,7 @@ try:
 
         test_options = {
             row[1]: {
-                "test_id": row[0],
+                "template_id": row[0],
                 "test_name": row[2],
                 "test_description": row[3],
                 "parameter_definition": row[4],
@@ -880,7 +900,7 @@ try:
                     selected_test
                 ]
 
-                test_id = metadata["test_id"]
+                template_id = metadata["template_id"]
                 test_name = metadata["test_name"]
 
                 st.write(f"### {test_name}")
@@ -933,27 +953,32 @@ try:
 
                 if not rendering_errors:
                     st.divider()
-                    st.subheader("Applicability Settings")
+                    st.subheader("Test Settings")
 
                     default_code = (
-                        generate_applicability_code(
+                        generate_test_code(
                             asset_code,
                             object_name,
                             selected_test,
+                            parameters,
                         )
                     )
 
+                    previous_suggestion = st.session_state.get(
+                        "suggested_test_code"
+                    )
+                    current_code = st.session_state.get("test_code")
                     if (
-                        "applicability_code"
-                        not in st.session_state
+                        current_code is None
+                        or current_code == previous_suggestion
                     ):
-                        st.session_state[
-                            "applicability_code"
-                        ] = default_code
+                        st.session_state["test_code"] = default_code
+                    st.session_state["suggested_test_code"] = default_code
 
-                    applicability_code = st.text_input(
-                        "Applicability Code",
-                        key="applicability_code",
+                    test_code = st.text_input(
+                        "Test Code",
+                        max_chars=150,
+                        key="test_code",
                     )
 
                     date_column_metadata = filter_columns_by_data_type(
@@ -963,7 +988,6 @@ try:
                     date_column_names = get_column_names(
                         date_column_metadata
                     )
-
                     transit_date_column = st.selectbox(
                         "Transit Date Column (Optional)",
                         options=[None, *date_column_names],
@@ -974,8 +998,8 @@ try:
                         ),
                         key="transit_date_column",
                         help=(
-                            "Select the column used to scope this test by transit date. "
-                            "Leave blank if the test should run against the whole asset."
+                            "Choose the date or timestamp column used to "
+                            "scope this test."
                         ),
                     )
 
@@ -1024,13 +1048,13 @@ try:
                         )
 
                     current_configuration = {
-                        "applicability_code": make_safe_code(
-                            applicability_code
+                        "test_code": make_safe_code(
+                            test_code
                         ),
                         "asset_id": asset_id,
-                        "test_id": test_id,
-                        "parameters": parameters,
+                        "template_id": template_id,
                         "transit_date_column": transit_date_column,
+                        "parameters": parameters,
                         "frequency": frequency,
                         "run_day_of_month": run_day_of_month,
                         "run_month_of_year": run_month_of_year,
@@ -1054,19 +1078,19 @@ try:
                         )
 
                         code = make_safe_code(
-                            applicability_code
+                            test_code
                         )
 
                         if not code:
                             validation_errors.append(
-                                "Applicability Code is required."
+                                "Test Code is required."
                             )
-                        elif applicability_code_exists(
+                        elif test_code_exists(
                             cursor,
                             code,
                         ):
                             validation_errors.append(
-                                "The Applicability Code already exists."
+                                "That Test Code already exists."
                             )
 
                         if (
@@ -1083,12 +1107,13 @@ try:
                                 date(2000, run_month_of_year, run_day_of_month)
                             except ValueError:
                                 validation_errors.append(
-                                    "The yearly run day is not valid for the selected month."
+                                    "The yearly run day is not valid for the "
+                                    "selected month."
                                 )
 
                         if validation_errors:
                             st.session_state.pop(
-                                "pending_applicability",
+                                "pending_test",
                                 None,
                             )
 
@@ -1096,15 +1121,15 @@ try:
                                 st.error(error)
                         else:
                             current_configuration[
-                                "applicability_code"
+                                "test_code"
                             ] = code
 
                             st.session_state[
-                                "pending_applicability"
+                                "pending_test"
                             ] = current_configuration
 
                     reviewed = st.session_state.get(
-                        "pending_applicability"
+                        "pending_test"
                     )
 
                     if reviewed:
@@ -1122,31 +1147,32 @@ try:
                             )
 
                         elif st.button(
-                            "Create Applicability",
+                            "Create Test",
                             type="primary",
                             use_container_width=True,
                         ):
                             try:
-                                if applicability_code_exists(
+                                if test_code_exists(
                                     cursor,
                                     reviewed[
-                                        "applicability_code"
+                                        "test_code"
                                     ],
                                 ):
                                     st.error(
-                                        "The Applicability Code "
+                                        "The Test Code "
                                         "already exists."
                                     )
                                 else:
                                     cursor.execute(
                                         """
-                                        INSERT INTO DP_DEV_MTD.DATA_QUALITY.DQ_APPLICABILITY
+                                        INSERT INTO
+                                            DP_DEV_MTD.DATA_QUALITY.DQ_TEST
                                         (
-                                            APPLICABILITY_CODE,
+                                            TEST_CODE,
+                                            TEMPLATE_ID,
                                             ASSET_ID,
-                                            TEST_ID,
-                                            PARAMETERS,
                                             TRANSIT_DATE_COLUMN,
+                                            PARAMETERS,
                                             FREQUENCY,
                                             RUN_DAY_OF_MONTH,
                                             RUN_MONTH_OF_YEAR,
@@ -1158,8 +1184,8 @@ try:
                                             %s,
                                             %s,
                                             %s,
-                                            PARSE_JSON(%s),
                                             %s,
+                                            PARSE_JSON(%s),
                                             %s,
                                             %s,
                                             %s,
@@ -1169,16 +1195,16 @@ try:
                                         """,
                                         (
                                             reviewed[
-                                                "applicability_code"
+                                                "test_code"
                                             ],
+                                            reviewed["template_id"],
                                             reviewed["asset_id"],
-                                            reviewed["test_id"],
+                                            reviewed["transit_date_column"],
                                             json.dumps(
                                                 reviewed[
                                                     "parameters"
                                                 ]
                                             ),
-                                            reviewed["transit_date_column"],
                                             reviewed["frequency"],
                                             reviewed[
                                                 "run_day_of_month"
@@ -1198,20 +1224,20 @@ try:
                                     conn.commit()
 
                                     st.success(
-                                        "Applicability created successfully."
+                                        "Test created successfully."
                                     )
 
                             except Exception as insert_error:
                                 conn.rollback()
 
                                 st.error(
-                                    "Failed to create applicability: "
+                                    "Failed to create test: "
                                     f"{insert_error}"
                                 )
 
 except Exception as error:
     st.error(
-        "Failed to load applicability configuration: "
+        "Failed to load test configuration: "
         f"{error}"
     )
 

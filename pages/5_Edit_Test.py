@@ -1,10 +1,11 @@
 import json
+import hashlib
 from datetime import date
 
 import pandas as pd
 import streamlit as st
 
-from applicability_ui import applicability_header
+from test_ui import test_header
 from connection import get_connection
 from parameter_controls import (
     DATE_DATA_TYPES,
@@ -17,8 +18,8 @@ from parameter_controls import (
 )
 
 
-applicability_header(
-    "Edit Applicability",
+test_header(
+    "Edit Test",
     "Update the rule, schedule, and thresholds for an existing configuration.",
 )
 
@@ -26,23 +27,23 @@ applicability_header(
 def load_editor_data():
     conn = get_connection()
     try:
-        applicabilities = pd.read_sql(
+        configured_tests = pd.read_sql(
             """
             SELECT
-                A.APPLICABILITY_ID,
-                A.APPLICABILITY_CODE,
-                A.ASSET_ID,
-                A.TEST_ID,
-                TO_JSON(A.PARAMETERS) AS PARAMETERS_JSON,
-                A.TRANSIT_DATE_COLUMN,
-                A.FREQUENCY,
-                A.RUN_DAY_OF_MONTH,
-                A.RUN_MONTH_OF_YEAR,
-                A.PASS_LOWER_BOUND,
-                A.PASS_UPPER_BOUND,
-                A.STATUS
-            FROM DP_DEV_MTD.DATA_QUALITY.DQ_APPLICABILITY A
-            ORDER BY A.APPLICABILITY_CODE, A.APPLICABILITY_ID
+                T.TEST_ID,
+                T.TEST_CODE,
+                T.ASSET_ID,
+                T.TEMPLATE_ID,
+                TO_JSON(T.PARAMETERS) AS PARAMETERS_JSON,
+                T.TRANSIT_DATE_COLUMN,
+                T.FREQUENCY,
+                T.RUN_DAY_OF_MONTH,
+                T.RUN_MONTH_OF_YEAR,
+                T.PASS_LOWER_BOUND,
+                T.PASS_UPPER_BOUND,
+                T.STATUS
+            FROM DP_DEV_MTD.DATA_QUALITY.DQ_TEST T
+            ORDER BY T.CREATED_TS DESC, T.TEST_ID DESC
             """,
             conn,
         )
@@ -55,15 +56,16 @@ def load_editor_data():
             """,
             conn,
         )
-        tests = pd.read_sql(
+        templates = pd.read_sql(
             """
-            SELECT TEST_ID, TEST_CODE, TEST_NAME, PARAMETER_DEFINITION
-            FROM DP_DEV_MTD.DATA_QUALITY.DQ_TEST
-            ORDER BY TEST_CODE
+            SELECT TEMPLATE_ID, TEMPLATE_CODE, TEMPLATE_NAME,
+                PARAMETER_DEFINITION
+            FROM DP_DEV_MTD.DATA_QUALITY.DQ_TEMPLATE
+            ORDER BY TEMPLATE_CODE
             """,
             conn,
         )
-        return applicabilities, assets, tests
+        return configured_tests, assets, templates
     finally:
         conn.close()
 
@@ -76,28 +78,37 @@ def asset_label(asset):
 
 
 def test_label(test):
-    return f"{test['TEST_NAME']} ({test['TEST_CODE']})"
+    return f"{test['TEMPLATE_NAME']} ({test['TEMPLATE_CODE']})"
 
 
 try:
-    applicabilities, assets, tests = load_editor_data()
-    for frame in (applicabilities, assets, tests):
+    configured_tests, assets, templates = load_editor_data()
+    for frame in (configured_tests, assets, templates):
         frame.columns = [column.upper() for column in frame.columns]
 
-    if applicabilities.empty:
-        st.info("There are no applicability configurations to edit.")
+    if configured_tests.empty:
+        st.info("There are no tests to edit.")
     else:
         records = {
-            int(row["APPLICABILITY_ID"]): row
-            for row in applicabilities.to_dict("records")
+            int(row["TEST_ID"]): row
+            for row in configured_tests.to_dict("records")
         }
+        selection_signature = "|".join(
+            f"{item_id}:{records[item_id]['TEST_CODE']}"
+            for item_id in records
+        )
         selected_id = st.selectbox(
-            "Applicability",
+            "Test",
             options=list(records),
             format_func=lambda item_id: (
-                f"{item_id} · {records[item_id]['APPLICABILITY_CODE']}"
+                f"{records[item_id]['TEST_CODE']} · ID {item_id}"
             ),
-            key="editor_applicability_id",
+            key=(
+                "editor_test_"
+                + hashlib.sha1(
+                    selection_signature.encode("utf-8")
+                ).hexdigest()
+            ),
         )
         record = records[selected_id]
 
@@ -106,20 +117,20 @@ try:
         asset_by_id = {
             int(asset["ASSET_ID"]): asset for asset in asset_records
         }
-        test_records = tests.to_dict("records")
-        test_ids = [int(test["TEST_ID"]) for test in test_records]
+        test_records = templates.to_dict("records")
+        test_ids = [int(test["TEMPLATE_ID"]) for test in test_records]
         test_by_id = {
-            int(test["TEST_ID"]): test for test in test_records
+            int(test["TEMPLATE_ID"]): test for test in test_records
         }
 
         if not asset_ids or not test_ids:
             st.error("Assets and tests must exist before editing this record.")
         else:
             asset_id = int(record["ASSET_ID"])
-            test_id = int(record["TEST_ID"])
+            test_id = int(record["TEMPLATE_ID"])
             if asset_id not in asset_by_id or test_id not in test_by_id:
                 st.error(
-                    "The asset or test linked to this applicability "
+                    "The asset or rule linked to this test "
                     "is no longer available."
                 )
             else:
@@ -127,10 +138,11 @@ try:
                 st.subheader("Configuration")
 
                 original_asset_id = int(record["ASSET_ID"])
-                original_test_id = int(record["TEST_ID"])
+                original_template_id = int(record["TEMPLATE_ID"])
                 code = st.text_input(
-                    "Applicability Code",
-                    value=record["APPLICABILITY_CODE"],
+                    "Test Code",
+                    value=record["TEST_CODE"],
+                    max_chars=150,
                     key=f"edit_code_{widget_suffix}",
                 )
 
@@ -146,7 +158,7 @@ try:
                 test_id = st.selectbox(
                     "Data Quality Test",
                     options=test_ids,
-                    index=test_ids.index(original_test_id),
+                    index=test_ids.index(original_template_id),
                     format_func=lambda item_id: test_label(
                         test_by_id[item_id]
                     ),
@@ -156,7 +168,7 @@ try:
                 initial_parameters = {}
                 if (
                     asset_id == original_asset_id
-                    and test_id == original_test_id
+                    and test_id == original_template_id
                 ):
                     try:
                         saved_parameters = json.loads(
@@ -203,7 +215,7 @@ try:
                     )
                     parameters, rendering_errors = render_parameter_form(
                         cursor=metadata_cursor,
-                        selected_test=selected_test["TEST_CODE"],
+                        selected_test=selected_test["TEMPLATE_CODE"],
                         parameter_definition=parameter_definition,
                         source_column_metadata=source_column_metadata,
                         database_name=selected_asset["DATABASE_NAME"],
@@ -222,43 +234,32 @@ try:
                 for error in rendering_errors:
                     st.warning(error)
 
-                date_column_names = get_column_names(
-                    filter_columns_by_data_type(
-                        source_column_metadata,
-                        DATE_DATA_TYPES | TIMESTAMP_DATA_TYPES,
-                    )
+                date_column_metadata = filter_columns_by_data_type(
+                    source_column_metadata,
+                    DATE_DATA_TYPES | TIMESTAMP_DATA_TYPES,
                 )
+                date_column_names = get_column_names(date_column_metadata)
                 saved_transit_column = record["TRANSIT_DATE_COLUMN"]
-                if pd.isna(saved_transit_column) or asset_id != original_asset_id:
+                if pd.isna(saved_transit_column):
+                    saved_transit_column = None
+                if saved_transit_column not in date_column_names:
                     saved_transit_column = None
                 transit_options = [None, *date_column_names]
-                if (
-                    saved_transit_column is not None
-                    and saved_transit_column not in date_column_names
-                ):
-                    transit_options.append(saved_transit_column)
                 transit_date_column = st.selectbox(
                     "Transit Date Column (Optional)",
                     options=transit_options,
                     index=transit_options.index(saved_transit_column),
                     format_func=lambda value: (
                         "None - run against the whole asset"
-                        if value is None else value
+                        if value is None
+                        else value
                     ),
-                    key=f"edit_transit_date_column_{widget_suffix}_{asset_id}",
+                    key=f"edit_transit_date_{widget_suffix}_{asset_id}",
                     help=(
-                        "Select the column used to scope this test by transit date. "
-                        "Leave blank if the test should run against the whole asset."
+                        "Choose the date or timestamp column used to "
+                        "scope this test."
                     ),
                 )
-                if (
-                    transit_date_column is not None
-                    and transit_date_column not in date_column_names
-                ):
-                    st.warning(
-                        "The saved transit date column is not an available "
-                        "date or timestamp column. Select another column or None."
-                    )
 
                 frequencies = ["DAILY", "MONTHLY", "YEARLY"]
                 current_frequency = record["FREQUENCY"]
@@ -365,18 +366,10 @@ try:
                                 "Resolve parameter configuration issues "
                                 "before saving."
                             )
-                        if (
-                            transit_date_column is not None
-                            and transit_date_column not in date_column_names
-                        ):
-                            raise ValueError(
-                                "Select an available date or timestamp column "
-                                "for the transit date, or choose None."
-                            )
                         normalized_code = code.strip().upper()
                         if not normalized_code:
                             raise ValueError(
-                                "Applicability Code is required."
+                                "Test Code is required."
                             )
                         if frequency is None:
                             raise ValueError("Select a frequency.")
@@ -403,25 +396,25 @@ try:
                             cursor = conn.cursor()
                             cursor.execute(
                                 """
-                                SELECT COUNT(*)
-                                FROM DP_DEV_MTD.DATA_QUALITY.DQ_APPLICABILITY
-                                WHERE APPLICABILITY_CODE = %s
-                                  AND APPLICABILITY_ID <> %s
+SELECT COUNT(*)
+FROM DP_DEV_MTD.DATA_QUALITY.DQ_TEST
+WHERE TEST_CODE = %s
+  AND TEST_ID <> %s
                                 """,
                                 (normalized_code, selected_id),
                             )
                             if cursor.fetchone()[0]:
                                 raise ValueError(
-                                    "That Applicability Code is already "
+                                    "That Test Code is already "
                                     "in use."
                                 )
 
                             cursor.execute(
                                 """
-                                UPDATE DP_DEV_MTD.DATA_QUALITY.DQ_APPLICABILITY
-                                SET APPLICABILITY_CODE = %s,
+                                UPDATE DP_DEV_MTD.DATA_QUALITY.DQ_TEST
+                                SET TEST_CODE = %s,
                                     ASSET_ID = %s,
-                                    TEST_ID = %s,
+                                    TEMPLATE_ID = %s,
                                     PARAMETERS = PARSE_JSON(%s),
                                     TRANSIT_DATE_COLUMN = %s,
                                     FREQUENCY = %s,
@@ -432,7 +425,7 @@ try:
                                     STATUS = %s,
                                     UPDATED_TS = CURRENT_TIMESTAMP(),
                                     UPDATED_BY = CURRENT_USER()
-                                WHERE APPLICABILITY_ID = %s
+                                WHERE TEST_ID = %s
                                 """,
                                 (
                                     normalized_code,
@@ -450,13 +443,13 @@ try:
                                 ),
                             )
                             conn.commit()
-                            st.success("Applicability updated.")
+                            st.success("Test updated.")
                         finally:
                             conn.close()
                     except (json.JSONDecodeError, ValueError) as error:
                         st.error(str(error))
                     except Exception as error:
-                        st.error(f"Failed to update applicability: {error}")
+                        st.error(f"Failed to update test: {error}")
 
 except Exception as error:
-    st.error(f"Failed to load applicability editor: {error}")
+    st.error(f"Failed to load test editor: {error}")
