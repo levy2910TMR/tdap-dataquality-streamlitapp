@@ -161,7 +161,9 @@ with st.expander("Test fields", expanded=True):
 - **Test code:** A unique identifier suggested from the asset, rule, and selected columns. It converts the value to uppercase and replaces non-alphanumeric characters with underscores.
 - **Asset and test:** Select the asset to check and the test to apply. The app supplies their IDs when saving.
 - **Parameters:** The values requested for the chosen test. They are saved as JSON; you do not need to type JSON in the form.
-- **Execution mode:** Choose `MANUAL` or `AUTO`. For `AUTO`, select daily, weekly, or monthly frequency; weekly and monthly schedules require a day.
+- **Execution mode:** Choose `MANUAL` or `AUTO`. `AUTO` applies the
+    `DP_{ENV}` asset to DEV, UAT, and PROD and requires a frequency.
+    `MANUAL` targets one of those environments and has no automatic schedule.
 - **Pass lower and upper bounds:** Set the acceptable bounds for the test's result. The lower bound cannot exceed the upper bound. For tests that count failures, `0` and `0` express an expectation of no failures.
 - **Status:** A newly created test is saved as `ACTIVE`.
         """
