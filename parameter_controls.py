@@ -39,10 +39,23 @@ TIMESTAMP_DATA_TYPES = {
     "DATETIME",
 }
 BOOLEAN_DATA_TYPES = {"BOOLEAN", "BOOL"}
+ENVIRONMENTS = ("DEV", "UAT", "PROD")
 
 
 def quote_identifier(value):
     return '"' + str(value).replace('"', '""') + '"'
+
+
+def resolve_environment_database(database_name, environment):
+    database_name = str(database_name)
+    if "{ENV}" not in database_name.upper():
+        return database_name
+    environment = str(environment).strip().upper()
+    if environment not in ENVIRONMENTS:
+        raise ValueError(
+            f"Environment must be one of {', '.join(ENVIRONMENTS)}."
+        )
+    return re.sub(r"\{ENV\}", environment, database_name, flags=re.IGNORECASE)
 
 
 def parse_parameter_definition(raw_definition):
@@ -237,6 +250,7 @@ def render_parameter_form(
     current_asset_id,
     initial_parameters=None,
     key_prefix="",
+    environment="DEV",
 ):
     parameters = {}
     rendering_errors = []
@@ -318,7 +332,10 @@ def render_parameter_form(
                         reference_column_cache[reference_id] = (
                             get_object_columns(
                                 cursor,
-                                reference_asset["database_name"],
+                                resolve_environment_database(
+                                    reference_asset["database_name"],
+                                    environment,
+                                ),
                                 reference_asset["schema_name"],
                                 reference_asset["object_name"],
                             )
