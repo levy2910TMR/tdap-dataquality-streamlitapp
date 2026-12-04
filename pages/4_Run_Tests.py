@@ -34,7 +34,7 @@ def load_request_results(request_id):
             """
             SELECT RT.TEST_ID, T.TEST_CODE, P.TEMPLATE_NAME,
                    S.DATABASE_NAME, S.SCHEMA_NAME, S.OBJECT_NAME,
-                   J.JOB_ID, J.STATUS AS JOB_STATUS,
+                   J.JOB_ID, J.STATUS AS JOB_STATUS, J.GENERATED_SQL,
                    R.DQ_OUTCOME, R.METRIC_VALUE,
                    COALESCE(R.ERROR_MESSAGE, J.ERROR_MESSAGE) AS ERROR_MESSAGE
             FROM DP_DEV_MTD.DATA_QUALITY.DQ_REQUEST_TEST RT
@@ -144,7 +144,71 @@ def remove_selected_test(test_id):
     ]
 
 
-st.title("Manual DQ Execution")
+st.markdown(
+    """
+    <style>
+    @import url(
+        'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap'
+    );
+    @import url(
+        'https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&display=swap'
+    );
+    .stApp { font-family: 'DM Sans', sans-serif; }
+    [data-testid="stMainBlockContainer"] {
+        max-width: 1440px;
+        padding-top: 5rem;
+    }
+    [data-testid="stHeading"] h1 {
+        color: #173c36;
+        font-family: 'Manrope', sans-serif;
+        background: #e8f4ef;
+        border-left: 4px solid #16836d;
+        padding: 1.2rem 1.5rem;
+    }
+    [data-testid="stHeading"] h2,
+    [data-testid="stHeading"] h3 {
+        color: #173c36;
+        font-family: 'Manrope', sans-serif;
+    }
+    [data-testid="stExpander"] {
+        border: 1px solid #b8dcd1;
+        border-radius: 6px;
+        background: #f7fbf9;
+    }
+    [data-testid="stExpander"] summary:hover {
+        color: #0b765f;
+        background: #e8f4ef;
+    }
+    [data-testid="stCheckbox"] label:hover { color: #0b765f; }
+    [data-testid="stMetric"] {
+        border-left: 3px solid #16836d;
+        padding: 0.25rem 0.8rem;
+    }
+    [data-testid="stMetricValue"] { color: #176650; }
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2)
+    [data-testid="stMetricValue"] { color: #16836d; }
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(3)
+    [data-testid="stMetricValue"] { color: #ba4442; }
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(4)
+    [data-testid="stMetricValue"] { color: #a45b0b; }
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(5)
+    [data-testid="stMetricValue"] { color: #356c91; }
+    div.stButton > button { border-radius: 6px; font-weight: 600; }
+    div.stButton > button[kind="primary"] {
+        background: #167c69;
+        border-color: #167c69;
+        color: white;
+    }
+    div.stButton > button[kind="primary"]:hover:enabled {
+        background: #106451;
+        border-color: #106451;
+        color: white;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+st.title("Manual Run")
 
 try:
     tests = load_active_tests()
@@ -332,8 +396,32 @@ try:
                     "DQ_OUTCOME"
                 ].fillna("No outcome")
                 st.dataframe(
-                    display_results, hide_index=True, use_container_width=True
+                    display_results.drop(columns=["GENERATED_SQL"]),
+                    hide_index=True,
+                    use_container_width=True,
                 )
+                st.subheader("Generated SQL")
+                for row in results.to_dict("records"):
+                    job_id = row["JOB_ID"]
+                    job_label = (
+                        str(int(job_id)) if pd.notna(job_id) else "Not created"
+                    )
+                    test_code = row["TEST_CODE"]
+                    test_label = (
+                        str(test_code) if pd.notna(test_code) and test_code
+                        else str(row["TEST_ID"])
+                    )
+                    with st.expander(f"{test_label} | Job {job_label}"):
+                        generated_sql = row["GENERATED_SQL"]
+                        if (
+                            pd.notna(generated_sql)
+                            and str(generated_sql).strip()
+                        ):
+                            st.code(str(generated_sql), language="sql")
+                        else:
+                            st.info(
+                                "No generated SQL is available for this job."
+                            )
         except Exception as error:
             st.error(f"Failed to load request results: {error}")
 except Exception as error:

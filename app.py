@@ -17,7 +17,7 @@ def home():
 
 
 def results_unavailable():
-    st.title("Data Quality Results")
+    st.title("Automation Results")
     st.info("The results page is not currently available in this workspace.")
 
 
@@ -50,13 +50,13 @@ if test_configuration_pages:
     navigation["Test Configuration"] = test_configuration_pages
 
 execution_pages = available_pages([
-    ("pages/4_Run_Tests.py", "Run Tests"),
+    ("pages/4_Run_Tests.py", "Manual Run"),
 ])
 if execution_pages:
     navigation["Execution"] = execution_pages
 
 navigation["Results"] = available_pages([
-    ("pages/2_View_Results.py", "View Results"),
-]) or [st.Page(results_unavailable, title="View Results")]
+    ("pages/2_View_Results.py", "Automation Results"),
+]) or [st.Page(results_unavailable, title="Automation Results")]
 
 st.navigation(navigation).run()
