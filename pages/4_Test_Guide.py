@@ -149,7 +149,7 @@ st.markdown(
 1. Open **Configure Test** and select an active database, schema, and table or object.
 2. Select an active data quality test. The form displays the parameters required by that test.
 3. Enter the parameters. For reference-asset tests, select the reference asset before its columns.
-4. Enter a unique test code, execution mode, scheduling details if needed, and pass bounds.
+4. Enter a unique test code, schedule, and pass bounds.
 5. Select **Review Configuration**, correct any validation errors, then select **Create Test**.
 6. Open **View Tests** to search for the saved test by code, rule, or asset.
     """
@@ -161,9 +161,9 @@ with st.expander("Test fields", expanded=True):
 - **Test code:** A unique identifier suggested from the asset, rule, and selected columns. It converts the value to uppercase and replaces non-alphanumeric characters with underscores.
 - **Asset and test:** Select the asset to check and the test to apply. The app supplies their IDs when saving.
 - **Parameters:** The values requested for the chosen test. They are saved as JSON; you do not need to type JSON in the form.
-- **Execution mode:** Choose `MANUAL` or `AUTO`. `AUTO` applies the
-    `DP_{ENV}` asset to DEV, UAT, and PROD and requires a frequency.
-    `MANUAL` targets one of those environments and has no automatic schedule.
+- **Schedule:** Choose a daily, monthly, or yearly frequency. Assets with
+    `{ENV}` in their database name apply to DEV, UAT, and PROD; column and
+    value previews use DEV.
 - **Pass lower and upper bounds:** Set the acceptable bounds for the test's result. The lower bound cannot exceed the upper bound. For tests that count failures, `0` and `0` express an expectation of no failures.
 - **Status:** A newly created test is saved as `ACTIVE`.
         """

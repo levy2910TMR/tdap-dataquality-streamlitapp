@@ -15,6 +15,7 @@ from parameter_controls import (
     get_object_columns,
     parse_parameter_definition,
     render_parameter_form,
+    resolve_environment_database,
 )
 
 
@@ -207,9 +208,12 @@ try:
                 metadata_conn = get_connection()
                 try:
                     metadata_cursor = metadata_conn.cursor()
+                    query_database_name = resolve_environment_database(
+                        selected_asset["DATABASE_NAME"], "DEV"
+                    )
                     source_column_metadata = get_object_columns(
                         metadata_cursor,
-                        selected_asset["DATABASE_NAME"],
+                        query_database_name,
                         selected_asset["SCHEMA_NAME"],
                         selected_asset["OBJECT_NAME"],
                     )
@@ -218,7 +222,7 @@ try:
                         selected_test=selected_test["TEMPLATE_CODE"],
                         parameter_definition=parameter_definition,
                         source_column_metadata=source_column_metadata,
-                        database_name=selected_asset["DATABASE_NAME"],
+                        database_name=query_database_name,
                         schema_name=selected_asset["SCHEMA_NAME"],
                         object_name=selected_asset["OBJECT_NAME"],
                         asset_options=asset_options,
