@@ -13,10 +13,10 @@ from connection import get_connection
 # PAGE CONFIGURATION
 # ============================================================
 
-st.title("Data Quality Results")
+st.title("Automation Results")
 
 st.caption(
-    "Monitor data quality outcomes, investigate failed tests, "
+    "Monitor automated data quality outcomes, investigate failed tests, "
     "and review execution health."
 )
 
@@ -380,7 +380,8 @@ def load_reconciliation(start_date, end_date):
                     R.ASSET_ID
                 ) = S.ASSET_ID
 
-            WHERE COALESCE(
+                        WHERE UPPER(Q.REQUEST_TYPE) = 'AUTO'
+                            AND COALESCE(
                     J.START_TS,
                     Q.START_TS,
                     J.CREATED_TS,

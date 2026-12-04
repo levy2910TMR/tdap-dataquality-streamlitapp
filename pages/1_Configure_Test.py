@@ -7,7 +7,6 @@ import streamlit as st
 from test_ui import test_header
 from connection import get_connection
 from parameter_controls import (
-    ENVIRONMENTS,
     resolve_environment_database,
     render_parameter_form as shared_render_parameter_form,
 )
@@ -898,29 +897,13 @@ try:
             schema_name = selected_asset["schema_name"]
             object_name = selected_asset["object_name"]
 
-            execution_mode = st.selectbox(
-                "Execution Mode",
-                options=["AUTO", "MANUAL"],
-                key="execution_mode",
-                help=(
-                    "AUTO applies the environment-friendly asset to DEV, "
-                    "UAT, and PROD. MANUAL targets one environment."
-                ),
+            st.caption(
+                "For assets with {ENV} in the database name, automatic "
+                "tests apply to DEV, UAT, and PROD. Column and value "
+                "previews use DEV."
             )
-            selected_environment = None
-            if execution_mode == "MANUAL":
-                selected_environment = st.selectbox(
-                    "Target Environment",
-                    options=ENVIRONMENTS,
-                    key="selected_environment",
-                )
-            else:
-                st.caption(
-                    "Automatic tests apply to DEV, UAT, and PROD. "
-                    "Column and value previews use DEV."
-                )
 
-            metadata_environment = selected_environment or "DEV"
+            metadata_environment = "DEV"
             query_database_name = resolve_environment_database(
                 database_name,
                 metadata_environment,
@@ -985,9 +968,6 @@ try:
                     )
                 )
 
-                if execution_mode == "MANUAL":
-                    parameters["ENV"] = selected_environment
-
                 for error in rendering_errors:
                     st.warning(error)
 
@@ -1043,17 +1023,11 @@ try:
                         ),
                     )
 
-                    if execution_mode == "MANUAL":
-                        frequency = "MANUAL"
-                        st.caption(
-                            "Manual tests do not have an automatic schedule."
-                        )
-                    else:
-                        frequency = st.selectbox(
-                            "Frequency",
-                            ["DAILY", "MONTHLY", "YEARLY"],
-                            key="frequency",
-                        )
+                    frequency = st.selectbox(
+                        "Frequency",
+                        ["DAILY", "MONTHLY", "YEARLY"],
+                        key="frequency",
+                    )
                     run_day_of_month = None
                     run_month_of_year = None
 
