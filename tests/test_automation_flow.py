@@ -24,9 +24,17 @@ class FakeCursor:
         if "FROM DP_DEV_MTD.DATA_QUALITY.DQ_ASSET" in query:
             self.rows = [(1, "ASSET", "DP_{ENV}", "PUBLIC", "ITEMS", "TABLE", None)]
         elif "FROM DP_DEV_MTD.DATA_QUALITY.DQ_TEMPLATE" in query:
-            self.rows = [(2, "RULE", "Rule", None, json.dumps(PARAMETERS))]
+            self.rows = [(
+                2, "RULE", "Rule", None, json.dumps(PARAMETERS),
+                "SELECT 1 WHERE {{DATE_PREDICATE}}",
+            )]
         elif "INFORMATION_SCHEMA.COLUMNS" in query:
-            self.rows = [("CATEGORY", "TEXT", 1)]
+            self.rows = [
+                ("CATEGORY", "TEXT", 1),
+                ("TRANSIT_DATE", "DATE", 2),
+                ("EVENT_TS", "TIMESTAMP_NTZ", 3),
+                ("LEGACY_TS", "TIMESTAMP", 4),
+            ]
         elif "SELECT DISTINCT" in query:
             self.rows = [("A",)]
         elif "SELECT COUNT(*)" in query:
@@ -70,6 +78,17 @@ class AutomationFlowTests(unittest.TestCase):
             app.selectbox(key="selected_asset_id").select(1).run()
             app.selectbox(key="selected_test").select("RULE").run()
             app.selectbox(key="dq_parameter_RULE_COLUMN").select("CATEGORY").run()
+            date_column = app.selectbox(key="date_column_name")
+            self.assertEqual(
+                date_column.options,
+                [
+                    "None - run against the whole asset",
+                    "TRANSIT_DATE",
+                    "EVENT_TS",
+                ],
+            )
+            date_column.select("TRANSIT_DATE").run()
+            app.checkbox(key="require_daily_data").check().run()
             self.assertFalse(app.exception)
             self.assertNotIn("Execution Mode", [widget.label for widget in app.selectbox])
             app.button[0].click().run()
@@ -80,8 +99,12 @@ class AutomationFlowTests(unittest.TestCase):
         inserts = [(query, params) for query, params in queries if "INSERT INTO" in query]
         self.assertEqual(len(inserts), 1)
         self.assertEqual(inserts[0][1][2], 1)
-        self.assertEqual(inserts[0][1][5], "DAILY")
-        self.assertNotIn("ENV", json.loads(inserts[0][1][4]))
+        self.assertEqual(inserts[0][1][3], "TRANSIT_DATE")
+        self.assertTrue(inserts[0][1][4])
+        self.assertEqual(inserts[0][1][6], "DAILY")
+        self.assertNotIn("ENV", json.loads(inserts[0][1][5]))
+        self.assertIn("DATE_COLUMN_NAME", inserts[0][0])
+        self.assertIn("REQUIRE_DAILY_DATA", inserts[0][0])
         preview_queries = [query for query, _ in queries if "INFORMATION_SCHEMA.COLUMNS" in query or "SELECT DISTINCT" in query]
         self.assertTrue(any("SELECT DISTINCT" in query for query in preview_queries))
         self.assertTrue(all('"DP_DEV"' in query for query in preview_queries))
@@ -92,7 +115,8 @@ class AutomationFlowTests(unittest.TestCase):
             pd.DataFrame([{
                 "TEST_ID": 3, "TEST_CODE": "TEST", "ASSET_ID": 1,
                 "TEMPLATE_ID": 2, "PARAMETERS_JSON": json.dumps({"COLUMN": "CATEGORY", "VALUES": ["A"]}),
-                "TRANSIT_DATE_COLUMN": None, "FREQUENCY": "DAILY",
+                "DATE_COLUMN_NAME": None, "REQUIRE_DAILY_DATA": False,
+                "FREQUENCY": "DAILY",
                 "RUN_DAY_OF_MONTH": None, "RUN_MONTH_OF_YEAR": None,
                 "PASS_LOWER_BOUND": 0, "PASS_UPPER_BOUND": 0, "STATUS": "ACTIVE",
             }]),
@@ -103,6 +127,7 @@ class AutomationFlowTests(unittest.TestCase):
             pd.DataFrame([{
                 "TEMPLATE_ID": 2, "TEMPLATE_CODE": "RULE", "TEMPLATE_NAME": "Rule",
                 "PARAMETER_DEFINITION": json.dumps(PARAMETERS),
+                "SQL_TEMPLATE": "SELECT 1 WHERE {{DATE_PREDICATE}}",
             }]),
         ]
         with patch("test_ui.test_header"), patch("connection.get_connection", side_effect=lambda: FakeConnection(queries)), patch("pandas.read_sql", side_effect=frames):

@@ -330,6 +330,9 @@ def load_reconciliation(start_date, end_date):
                 J.PARAMETERS AS EXECUTION_PARAMETERS,
 
                 R.METRIC_VALUE,
+                R.RECORD_COUNT,
+                R.FAILURE_REASON,
+                R.TARGET_DATE,
 
                 COALESCE(
                     R.PASS_LOWER_BOUND,
@@ -510,6 +513,12 @@ try:
             .fillna(results["EXECUTION_CREATED_TS"])
             .fillna(results["RESULT_START_TS"])
             .fillna(results["RESULT_CREATED_TS"])
+        )
+
+        results["TARGET_DATE_DISPLAY"] = (
+            pd.to_datetime(results["TARGET_DATE"], errors="coerce")
+            .dt.strftime("%Y-%m-%d")
+            .fillna("Full Table")
         )
 
         results["START_TS"] = (
@@ -821,7 +830,10 @@ try:
                                 "RESULT_TS": "TIME",
                                 "OUTCOME": "STATUS",
                                 "TEST_NAME": "TEST",
+                                "TARGET_DATE_DISPLAY": "TARGET DATE",
                                 "METRIC_VALUE": "METRIC",
+                                "RECORD_COUNT": "RECORD COUNT",
+                                "FAILURE_REASON": "FAILURE REASON",
                                 "EXECUTION_ID": "EXECUTION ID",
                             }
                         )
@@ -832,8 +844,11 @@ try:
                                     "STATUS",
                                     "TIME",
                                     "TEST",
+                                    "TARGET DATE",
                                     "ASSET",
                                     "METRIC",
+                                    "RECORD COUNT",
+                                    "FAILURE REASON",
                                     "EXECUTION ID",
                                 ]
                             ].head(10),
@@ -891,7 +906,10 @@ try:
                         "RESULT_TS": "TIME",
                         "OUTCOME": "STATUS",
                         "TEST_NAME": "TEST",
+                        "TARGET_DATE_DISPLAY": "TARGET DATE",
                         "METRIC_VALUE": "METRIC",
+                        "RECORD_COUNT": "RECORD COUNT",
+                        "FAILURE_REASON": "FAILURE REASON",
                         "EXPECTED_RANGE": "EXPECTED",
                         "DURATION_SECONDS": "DURATION",
                     }
@@ -903,8 +921,11 @@ try:
                             "STATUS",
                             "TIME",
                             "TEST",
+                            "TARGET DATE",
                             "ASSET",
                             "METRIC",
+                            "RECORD COUNT",
+                            "FAILURE REASON",
                             "EXPECTED",
                             "DURATION",
                         ]
@@ -1171,8 +1192,11 @@ try:
                             "RESULT_TS": "TIME",
                             "EXECUTION_ID": "EXECUTION ID",
                             "TEST_NAME": "TEST",
+                            "TARGET_DATE_DISPLAY": "TARGET DATE",
                             "OUTCOME": "STATUS",
                             "METRIC_VALUE": "METRIC",
+                            "RECORD_COUNT": "RECORD COUNT",
+                            "FAILURE_REASON": "FAILURE REASON",
                             "EXPECTED_RANGE": "EXPECTED",
                             "DURATION_SECONDS": "DURATION",
                         }
@@ -1184,8 +1208,11 @@ try:
                                 "STATUS",
                                 "TIME",
                                 "TEST",
+                                "TARGET DATE",
                                 "ASSET",
                                 "METRIC",
+                                "RECORD COUNT",
+                                "FAILURE REASON",
                                 "EXPECTED",
                                 "DURATION",
                                 "EXECUTION ID",
@@ -1328,7 +1355,7 @@ try:
                             f"Result error: {result_error}"
                         )
 
-                    detail_metrics = st.columns(4)
+                    detail_metrics = st.columns(5)
 
                     detail_metrics[0].metric(
                         "Metric",
@@ -1338,6 +1365,13 @@ try:
                     )
 
                     detail_metrics[1].metric(
+                        "Record Count",
+                        safe_display_value(
+                            selected_detail["RECORD_COUNT"]
+                        ),
+                    )
+
+                    detail_metrics[2].metric(
                         "Lower Bound",
                         safe_display_value(
                             selected_detail[
@@ -1347,7 +1381,7 @@ try:
                         ),
                     )
 
-                    detail_metrics[2].metric(
+                    detail_metrics[3].metric(
                         "Upper Bound",
                         safe_display_value(
                             selected_detail[
@@ -1361,7 +1395,7 @@ try:
                         "DURATION_SECONDS"
                     ]
 
-                    detail_metrics[3].metric(
+                    detail_metrics[4].metric(
                         "Duration",
                         (
                             f"{duration_value:.2f} seconds"
@@ -1371,6 +1405,18 @@ try:
                     )
 
                     st.markdown("#### Context")
+
+                    st.write(
+                        "**Target date:** "
+                        f"{selected_detail['TARGET_DATE_DISPLAY']}"
+                    )
+
+                    failure_reason = selected_detail["FAILURE_REASON"]
+                    if (
+                        pd.notna(failure_reason)
+                        and str(failure_reason).strip()
+                    ):
+                        st.info(f"Failure reason: {failure_reason}")
 
                     context_columns = st.columns(3)
 
@@ -1948,6 +1994,7 @@ try:
                         "COVERAGE_STATUS": "COVERAGE STATUS",
                         "EXECUTION_STATUS": "EXECUTION STATUS",
                         "OUTCOME": "RESULT OUTCOME",
+                        "TARGET_DATE_DISPLAY": "TARGET DATE",
                         "CONFIGURED_TEST_CODE": "TEST CODE",
                         "TEST_CODE": "RULE TEMPLATE",
                         "START_TS": "STARTED",
@@ -1962,6 +2009,7 @@ try:
                             "COVERAGE STATUS",
                             "EXECUTION STATUS",
                             "RESULT OUTCOME",
+                            "TARGET DATE",
                             "STARTED",
                             "EXECUTION ID",
                             "RESULT ID",

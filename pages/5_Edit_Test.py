@@ -8,8 +8,6 @@ import streamlit as st
 from test_ui import test_header
 from connection import get_connection
 from parameter_controls import (
-    DATE_DATA_TYPES,
-    TIMESTAMP_DATA_TYPES,
     filter_columns_by_data_type,
     get_column_names,
     get_object_columns,
@@ -17,6 +15,16 @@ from parameter_controls import (
     render_parameter_form,
     resolve_environment_database,
 )
+
+
+DATE_FILTER_DATA_TYPES = {
+    "DATE",
+    "TIMESTAMP_NTZ",
+    "TIMESTAMP_LTZ",
+    "TIMESTAMP_TZ",
+}
+
+DATE_PREDICATE_PLACEHOLDER = "{{DATE_PREDICATE}}"
 
 
 test_header(
@@ -36,7 +44,8 @@ def load_editor_data():
                 T.ASSET_ID,
                 T.TEMPLATE_ID,
                 TO_JSON(T.PARAMETERS) AS PARAMETERS_JSON,
-                T.TRANSIT_DATE_COLUMN,
+                T.DATE_COLUMN_NAME,
+                T.REQUIRE_DAILY_DATA,
                 T.FREQUENCY,
                 T.RUN_DAY_OF_MONTH,
                 T.RUN_MONTH_OF_YEAR,
@@ -60,7 +69,7 @@ def load_editor_data():
         templates = pd.read_sql(
             """
             SELECT TEMPLATE_ID, TEMPLATE_CODE, TEMPLATE_NAME,
-                PARAMETER_DEFINITION
+                PARAMETER_DEFINITION, SQL_TEMPLATE
             FROM DP_DEV_MTD.DATA_QUALITY.DQ_TEMPLATE
             ORDER BY TEMPLATE_CODE
             """,
@@ -238,32 +247,57 @@ try:
                 for error in rendering_errors:
                     st.warning(error)
 
-                date_column_metadata = filter_columns_by_data_type(
-                    source_column_metadata,
-                    DATE_DATA_TYPES | TIMESTAMP_DATA_TYPES,
+                template_supports_date_filter = (
+                    DATE_PREDICATE_PLACEHOLDER
+                    in str(selected_test["SQL_TEMPLATE"] or "")
                 )
-                date_column_names = get_column_names(date_column_metadata)
-                saved_transit_column = record["TRANSIT_DATE_COLUMN"]
-                if pd.isna(saved_transit_column):
-                    saved_transit_column = None
-                if saved_transit_column not in date_column_names:
-                    saved_transit_column = None
-                transit_options = [None, *date_column_names]
-                transit_date_column = st.selectbox(
-                    "Transit Date Column (Optional)",
-                    options=transit_options,
-                    index=transit_options.index(saved_transit_column),
-                    format_func=lambda value: (
-                        "None - run against the whole asset"
-                        if value is None
-                        else value
-                    ),
-                    key=f"edit_transit_date_{widget_suffix}_{asset_id}",
-                    help=(
-                        "Choose the date or timestamp column used to "
-                        "scope this test."
-                    ),
-                )
+                date_column_name = None
+                require_daily_data = False
+                if template_supports_date_filter:
+                    date_column_metadata = filter_columns_by_data_type(
+                        source_column_metadata,
+                        DATE_FILTER_DATA_TYPES,
+                    )
+                    date_column_names = get_column_names(date_column_metadata)
+                    saved_date_column = record["DATE_COLUMN_NAME"]
+                    if pd.isna(saved_date_column):
+                        saved_date_column = None
+                    if saved_date_column not in date_column_names:
+                        saved_date_column = None
+                    date_options = [None, *date_column_names]
+                    date_column_name = st.selectbox(
+                        "Date Column (Optional)",
+                        options=date_options,
+                        index=date_options.index(saved_date_column),
+                        format_func=lambda value: (
+                            "None - run against the whole asset"
+                            if value is None
+                            else value
+                        ),
+                        key=f"edit_date_column_{widget_suffix}_{asset_id}",
+                        help=(
+                            "Choose a date or timestamp column used to "
+                            "scope this test."
+                        ),
+                    )
+                    existing_requirement = record["REQUIRE_DAILY_DATA"]
+                    if pd.isna(existing_requirement):
+                        existing_requirement = False
+                    if date_column_name:
+                        require_daily_data = st.checkbox(
+                            "Require data for every day",
+                            value=bool(existing_requirement),
+                            key=(
+                                f"edit_require_daily_data_{widget_suffix}_"
+                                f"{asset_id}"
+                            ),
+                            help=(
+                                "When enabled, the test will fail for any "
+                                "target date with no records. When disabled, "
+                                "missing dates do not automatically cause "
+                                "the test to fail."
+                            ),
+                        )
 
                 frequencies = ["DAILY", "MONTHLY", "YEARLY"]
                 current_frequency = record["FREQUENCY"]
@@ -420,7 +454,8 @@ WHERE TEST_CODE = %s
                                     ASSET_ID = %s,
                                     TEMPLATE_ID = %s,
                                     PARAMETERS = PARSE_JSON(%s),
-                                    TRANSIT_DATE_COLUMN = %s,
+                                    DATE_COLUMN_NAME = %s,
+                                    REQUIRE_DAILY_DATA = %s,
                                     FREQUENCY = %s,
                                     RUN_DAY_OF_MONTH = %s,
                                     RUN_MONTH_OF_YEAR = %s,
@@ -436,7 +471,11 @@ WHERE TEST_CODE = %s
                                     asset_id,
                                     test_id,
                                     json.dumps(parsed_parameters),
-                                    transit_date_column,
+                                    date_column_name,
+                                    bool(
+                                        date_column_name
+                                        and require_daily_data
+                                    ),
                                     frequency,
                                     run_day_of_month,
                                     run_month_of_year,

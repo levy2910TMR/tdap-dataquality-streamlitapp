@@ -29,6 +29,9 @@ class AutomationResultsTests(unittest.TestCase):
 
         query = pandas.read_sql.call_args.args[0]
         self.assertIn("UPPER(Q.REQUEST_TYPE) = 'AUTO'", query)
+        self.assertIn("R.TARGET_DATE", query)
+        self.assertIn("R.RECORD_COUNT", query)
+        self.assertIn("R.FAILURE_REASON", query)
         self.assertIn(
             "ON COALESCE(J.REQUEST_ID, R.REQUEST_ID) = Q.REQUEST_ID", query
         )

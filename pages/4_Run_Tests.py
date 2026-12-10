@@ -35,6 +35,7 @@ def load_request_results(request_id):
             SELECT RT.TEST_ID, T.TEST_CODE, P.TEMPLATE_NAME,
                    S.DATABASE_NAME, S.SCHEMA_NAME, S.OBJECT_NAME,
                    J.JOB_ID, J.STATUS AS JOB_STATUS, J.GENERATED_SQL,
+                   R.TARGET_DATE, R.RECORD_COUNT, R.FAILURE_REASON,
                    R.DQ_OUTCOME, R.METRIC_VALUE,
                    COALESCE(R.ERROR_MESSAGE, J.ERROR_MESSAGE) AS ERROR_MESSAGE
             FROM DP_DEV_MTD.DATA_QUALITY.DQ_REQUEST_TEST RT
@@ -395,6 +396,13 @@ try:
                 display_results["DQ_OUTCOME"] = display_results[
                     "DQ_OUTCOME"
                 ].fillna("No outcome")
+                display_results["TARGET_DATE"] = (
+                    pd.to_datetime(
+                        display_results["TARGET_DATE"], errors="coerce"
+                    )
+                    .dt.strftime("%Y-%m-%d")
+                    .fillna("Full Table")
+                )
                 st.dataframe(
                     display_results.drop(columns=["GENERATED_SQL"]),
                     hide_index=True,

@@ -35,7 +35,8 @@ TESTS = pd.DataFrame([
 ])
 RESULT_COLUMNS = [
     "TEST_ID", "TEST_CODE", "TEMPLATE_NAME", "DATABASE_NAME", "SCHEMA_NAME",
-    "OBJECT_NAME", "JOB_ID", "JOB_STATUS", "DQ_OUTCOME", "METRIC_VALUE",
+    "OBJECT_NAME", "JOB_ID", "JOB_STATUS", "TARGET_DATE", "RECORD_COUNT",
+    "FAILURE_REASON", "DQ_OUTCOME", "METRIC_VALUE",
     "ERROR_MESSAGE", "GENERATED_SQL",
 ]
 
@@ -150,14 +151,14 @@ class ManualRunTests(unittest.TestCase):
         events = []
         result_queries = []
         results = pd.DataFrame([
-            [11, "ONE", "Rule", "DB", "S", "A", 1, "DONE", "PASS", 0,
-             None, "SELECT 1"],
-            [12, "TWO", "Rule", "DB", "S", "B", 2, "DONE", "FAIL", 2,
-             None, "SELECT 2"],
+            [11, "ONE", "Rule", "DB", "S", "A", 1, "DONE", None, 100,
+             None, "PASS", 0, None, "SELECT 1"],
+            [12, "TWO", "Rule", "DB", "S", "B", 2, "DONE", "2026-12-08",
+             0, "Required daily data missing", "FAIL", 2, None, "SELECT 2"],
             [13, "THREE", "Rule", "DB", "S", "A", 3, "ERROR", None, None,
-             "Failed", None],
+             None, None, None, "Failed", None],
             [14, "FOUR", "Rule", "DB", "S", "B", None, None, None, None,
-             None, None],
+             None, None, None, None, None],
         ], columns=RESULT_COLUMNS)
 
         def read_sql(query, connection, **kwargs):
@@ -191,8 +192,21 @@ class ManualRunTests(unittest.TestCase):
             self.assertEqual(
                 app.dataframe[0].value.iloc[3]["DQ_OUTCOME"], "No outcome"
             )
+            self.assertEqual(
+                app.dataframe[0].value.iloc[0]["TARGET_DATE"], "Full Table"
+            )
+            self.assertEqual(
+                app.dataframe[0].value.iloc[1]["FAILURE_REASON"],
+                "Required daily data missing",
+            )
+            self.assertEqual(
+                app.dataframe[0].value.iloc[1]["RECORD_COUNT"], 0
+            )
             self.assertEqual(result_queries[-1][1], (123,))
             self.assertIn("J.GENERATED_SQL", result_queries[-1][0])
+            self.assertIn("R.TARGET_DATE", result_queries[-1][0])
+            self.assertIn("R.RECORD_COUNT", result_queries[-1][0])
+            self.assertIn("R.FAILURE_REASON", result_queries[-1][0])
             self.assertIn("DQ_TEST T", result_queries[-1][0])
             call_count = len([
                 event for event in events if event[0] == "execute"
