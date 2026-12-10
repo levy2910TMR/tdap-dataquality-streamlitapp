@@ -107,6 +107,15 @@ TIMESTAMP_DATA_TYPES = {
     "DATETIME",
 }
 
+DATE_FILTER_DATA_TYPES = {
+    "DATE",
+    "TIMESTAMP_NTZ",
+    "TIMESTAMP_LTZ",
+    "TIMESTAMP_TZ",
+}
+
+DATE_PREDICATE_PLACEHOLDER = "{{DATE_PREDICATE}}"
+
 BOOLEAN_DATA_TYPES = {
     "BOOLEAN",
     "BOOL",
@@ -139,7 +148,8 @@ def reset_test_parameters():
         [
             "test_code",
             "suggested_test_code",
-            "transit_date_column",
+            "date_column_name",
+            "require_daily_data",
             "frequency",
             "execution_mode",
             "selected_environment",
@@ -159,7 +169,8 @@ def reset_test_configuration():
             "selected_test",
             "test_code",
             "suggested_test_code",
-            "transit_date_column",
+            "date_column_name",
+            "require_daily_data",
             "frequency",
             "execution_mode",
             "selected_environment",
@@ -829,7 +840,8 @@ try:
                 TEMPLATE_CODE,
                 TEMPLATE_NAME,
                 TEMPLATE_DESCRIPTION,
-                PARAMETER_DEFINITION
+                PARAMETER_DEFINITION,
+                SQL_TEMPLATE
             FROM DP_DEV_MTD.DATA_QUALITY.DQ_TEMPLATE
             WHERE STATUS = 'ACTIVE'
             ORDER BY TEMPLATE_CODE
@@ -844,6 +856,7 @@ try:
                 "test_name": row[2],
                 "test_description": row[3],
                 "parameter_definition": row[4],
+                "sql_template": row[5],
             }
             for row in tests
         }
@@ -1001,27 +1014,48 @@ try:
                         key="test_code",
                     )
 
-                    date_column_metadata = filter_columns_by_data_type(
-                        source_column_metadata,
-                        DATE_DATA_TYPES | TIMESTAMP_DATA_TYPES,
+                    date_column_name = None
+                    require_daily_data = False
+                    template_supports_date_filter = (
+                        DATE_PREDICATE_PLACEHOLDER
+                        in str(metadata["sql_template"] or "")
                     )
-                    date_column_names = get_column_names(
-                        date_column_metadata
-                    )
-                    transit_date_column = st.selectbox(
-                        "Transit Date Column (Optional)",
-                        options=[None, *date_column_names],
-                        format_func=lambda value: (
-                            "None - run against the whole asset"
-                            if value is None
-                            else value
-                        ),
-                        key="transit_date_column",
-                        help=(
-                            "Choose the date or timestamp column used to "
-                            "scope this test."
-                        ),
-                    )
+                    if template_supports_date_filter:
+                        date_column_metadata = filter_columns_by_data_type(
+                            source_column_metadata,
+                            DATE_FILTER_DATA_TYPES,
+                        )
+                        date_column_names = get_column_names(
+                            date_column_metadata
+                        )
+                        date_column_name = st.selectbox(
+                            "Date Column (Optional)",
+                            options=[None, *date_column_names],
+                            format_func=lambda value: (
+                                "None - run against the whole asset"
+                                if value is None
+                                else value
+                            ),
+                            key="date_column_name",
+                            help=(
+                                "Choose a date or timestamp column used to "
+                                "scope this test."
+                            ),
+                        )
+                        if date_column_name:
+                            require_daily_data = st.checkbox(
+                                "Require data for every day",
+                                value=False,
+                                key="require_daily_data",
+                                help=(
+                                    "When enabled, the test will fail for "
+                                    "any target date with no records. When "
+                                    "disabled, missing dates do not "
+                                    "automatically cause the test to fail."
+                                ),
+                            )
+                        else:
+                            st.session_state["require_daily_data"] = False
 
                     frequency = st.selectbox(
                         "Frequency",
@@ -1073,7 +1107,10 @@ try:
                         ),
                         "asset_id": asset_id,
                         "template_id": template_id,
-                        "transit_date_column": transit_date_column,
+                        "date_column_name": date_column_name,
+                        "require_daily_data": bool(
+                            date_column_name and require_daily_data
+                        ),
                         "parameters": parameters,
                         "frequency": frequency,
                         "run_day_of_month": run_day_of_month,
@@ -1191,7 +1228,8 @@ try:
                                             TEST_CODE,
                                             TEMPLATE_ID,
                                             ASSET_ID,
-                                            TRANSIT_DATE_COLUMN,
+                                            DATE_COLUMN_NAME,
+                                            REQUIRE_DAILY_DATA,
                                             PARAMETERS,
                                             FREQUENCY,
                                             RUN_DAY_OF_MONTH,
@@ -1201,6 +1239,7 @@ try:
                                             STATUS
                                         )
                                         SELECT
+                                            %s,
                                             %s,
                                             %s,
                                             %s,
@@ -1219,7 +1258,8 @@ try:
                                             ],
                                             reviewed["template_id"],
                                             reviewed["asset_id"],
-                                            reviewed["transit_date_column"],
+                                            reviewed["date_column_name"],
+                                            reviewed["require_daily_data"],
                                             json.dumps(
                                                 reviewed[
                                                     "parameters"
